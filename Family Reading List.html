@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family Reading List</title>
+<meta name="claude:search" content="A family reading list app. Each person tells it which books they like, picks genres and plot themes from menus, and gets book recommendations with descriptions that can be refreshed and saved as favorites.">
+<style>
+:root { color-scheme: light; --bg:#faf7f2; --surface:#fff; --text:#2b2723; --muted:#7a716a; --accent:#7a4a2b; --border:#e6dfd6; --chip:#f1e9df; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark; --bg:#1f1b18; --surface:#2a2420; --text:#f1ebe4; --muted:#a79c92; --accent:#d9a270; --border:#3d342e; --chip:#352d27; } }
+:root[data-theme="dark"] { color-scheme: dark; --bg:#1f1b18; --surface:#2a2420; --text:#f1ebe4; --muted:#a79c92; --accent:#d9a270; --border:#3d342e; --chip:#352d27; }
+* { box-sizing: border-box; }
+body { margin:0; font-family: Georgia, "Times New Roman", serif; background:var(--bg); color:var(--text); padding: env(safe-area-inset-top,0px) 16px env(safe-area-inset-bottom,0px); }
+main { max-width: 960px; margin: 0 auto; padding: 16px 0 40px; }
+h1 { font-size: 1.8rem; margin: 8px 0 4px; }
+h2 { font-size: 1.15rem; margin: 0 0 10px; }
+h3 { font-size: .9rem; margin: 14px 0 6px; color: var(--muted); font-weight: normal; }
+.sub { color: var(--muted); margin: 0 0 16px; font-size: .95rem; }
+.tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.tab { border:1px solid var(--border); background:var(--surface); color:var(--text); padding:8px 14px; border-radius:999px; cursor:pointer; font: inherit; }
+.tab.active { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+.cols { display:grid; grid-template-columns: 1fr; gap:0; }
+@media (min-width: 720px) { .cols { grid-template-columns: 1fr 1fr; gap:16px; } }
+.wrap { position:relative; }
+input.search { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); font: inherit; }
+.sugg { position:absolute; left:0; right:0; top:100%; margin-top:4px; background:var(--surface); border:1px solid var(--border); border-radius:8px; z-index:5; max-height:260px; overflow:auto; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.sugg div { padding:8px 12px; cursor:pointer; }
+.sugg div:hover { background:var(--chip); }
+.sugg .sa { color:var(--muted); font-size:.85rem; }
+.pickinfo { color:var(--muted); font-size:.9rem; margin-top:6px; min-height:1.2em; }
+.chips { display:flex; flex-wrap:wrap; }
+.chip-btn { border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:999px; padding:4px 11px; margin:3px; cursor:pointer; font: inherit; font-size:.85rem; }
+.chip-btn.on { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+button.action { margin-top:14px; padding:9px 16px; border:none; border-radius:8px; background:var(--accent); color:var(--bg); cursor:pointer; font: inherit; }
+button.ghost { padding:6px 12px; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--text); cursor:pointer; font: inherit; font-size:.9rem; }
+button.small { padding:4px 10px; border:1px solid var(--border); border-radius:6px; background:transparent; color:var(--text); cursor:pointer; font: inherit; font-size:.85rem; white-space:nowrap; }
+.head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px; }
+ul { list-style:none; padding:0; margin:0; }
+li.item { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; padding:12px 0; border-bottom:1px solid var(--border); }
+li.item:last-child { border-bottom:none; }
+.bt { font-weight:bold; }
+.meta { color:var(--muted); font-size:.85rem; }
+.desc { font-size:.92rem; margin-top:4px; line-height:1.4; }
+.reason { color:var(--muted); font-size:.8rem; margin-top:4px; }
+.empty { color:var(--muted); font-style:italic; padding:8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Family Reading List</h1>
+  <p class="sub">Tell it what you like, and it will suggest books. Save the ones you love as favorites.</p>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="cols">
+    <div>
+      <section class="card">
+        <h2 id="likeTitle">Tell me what books you like</h2>
+        <div class="wrap">
+          <input class="search" id="bookQ" placeholder="Book title or author, e.g. to kill a mockingbird" autocomplete="off">
+          <div class="sugg" id="sugg" hidden></div>
+        </div>
+        <div class="pickinfo" id="pickInfo"></div>
+        <h3>Genres</h3>
+        <div class="chips" id="genreChips"></div>
+        <h3>Plot themes</h3>
+        <div class="chips" id="themeChips"></div>
+        <button class="action" id="addLike">Add to likes</button>
+        <h3>Books they like</h3>
+        <ul id="likeList"></ul>
+      </section>
+
+      <section class="card">
+        <h2 id="favTitle">Favorites</h2>
+        <ul id="favList"></ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="head">
+        <h2>Recommendations</h2>
+        <button class="ghost" id="refresh">Refresh</button>
+      </div>
+      <ul id="recList"></ul>
+    </section>
+  </div>
+</main>
+
+<script>
+const MEMBERS = ["Larry","Stacey","Brandon","Katherine","Danielle","Alyssa"];
+const GENRES = ["fantasy","sci-fi","thriller","mystery","romance","historical","literary","classic","memoir","nonfiction","self-help","YA","dystopia","humor"];
+const THEMES = ["magic","survival","twist","mythology","love","space","friendship","family","war","politics","dragons","humor","identity","history","habits","rebellion","secrets","adventure","grief","justice","nature","coming-of-age","AI","dystopia","competition","Hollywood"];
+
+const CATALOG = [
+  {t:"To Kill a Mockingbird",a:"Harper Lee",g:["classic","literary"],th:["justice","family","history"],d:"A lawyer in 1930s Alabama defends a Black man falsely accused of assault, seen through his daughter's eyes."},
+  {t:"1984",a:"George Orwell",g:["dystopia","classic"],th:["politics","rebellion","secrets"],d:"In a totalitarian state, a clerk secretly rebels against an all-seeing government."},
+  {t:"Pride and Prejudice",a:"Jane Austen",g:["romance","classic","historical"],th:["love","family"],d:"Elizabeth Bennet navigates class, family pressure, and her opinions of the proud Mr. Darcy."},
+  {t:"The Great Gatsby",a:"F. Scott Fitzgerald",g:["classic","literary"],th:["love","secrets"],d:"A mysterious millionaire throws lavish parties in hopes of winning back a lost love."},
+  {t:"Harry Potter and the Sorcerer's Stone",a:"J.K. Rowling",g:["fantasy","YA"],th:["magic","adventure","friendship"],d:"An orphan discovers he is a wizard and enrolls at a magic school."},
+  {t:"The Night Circus",a:"Erin Morgenstern",g:["fantasy","romance"],th:["magic","competition","love"],d:"A mysterious circus that appears only at night hosts a magical duel between two young illusionists."},
+  {t:"Project Hail Mary",a:"Andy Weir",g:["sci-fi"],th:["space","survival","friendship"],d:"An amnesiac science teacher wakes alone on a spaceship and must save Earth from a dying sun."},
+  {t:"The Martian",a:"Andy Weir",g:["sci-fi"],th:["space","survival","humor"],d:"An astronaut stranded on Mars uses science and stubborn humor to survive until rescue."},
+  {t:"Gone Girl",a:"Gillian Flynn",g:["thriller","mystery"],th:["twist","secrets","family"],d:"When a wife disappears on her anniversary, her husband becomes the prime suspect."},
+  {t:"The Silent Patient",a:"Alex Michaelides",g:["thriller","mystery"],th:["twist","secrets"],d:"A woman who shot her husband and never spoke again becomes the obsession of a therapist."},
+  {t:"Circe",a:"Madeline Miller",g:["fantasy","historical"],th:["mythology","magic","identity"],d:"The witch from the Odyssey tells her own story of exile, power, and the gods."},
+  {t:"The Song of Achilles",a:"Madeline Miller",g:["fantasy","historical"],th:["mythology","love","war"],d:"Patroclus recounts his love for Achilles and their path into the Trojan War."},
+  {t:"Piranesi",a:"Susanna Clarke",g:["fantasy","mystery"],th:["secrets","identity"],d:"A man who lives in an endless house of statues uncovers a mystery about his world."},
+  {t:"Klara and the Sun",a:"Kazuo Ishiguro",g:["sci-fi","literary"],th:["AI","friendship","family"],d:"An artificial friend observes a human family and learns what love means."},
+  {t:"Dune",a:"Frank Herbert",g:["sci-fi"],th:["politics","war","adventure"],d:"A noble family takes control of a desert planet that holds the most valuable substance in the universe."},
+  {t:"The Hunger Games",a:"Suzanne Collins",g:["YA","dystopia"],th:["survival","rebellion","competition"],d:"A teenager volunteers to fight in a televised battle to the death to save her sister."},
+  {t:"Educated",a:"Tara Westover",g:["memoir"],th:["family","identity"],d:"A woman raised off-grid in Idaho teaches herself enough to earn a PhD at Cambridge."},
+  {t:"Becoming",a:"Michelle Obama",g:["memoir"],th:["identity","history"],d:"Michelle Obama reflects on her childhood, career, and years in the White House."},
+  {t:"Where the Crawdads Sing",a:"Delia Owens",g:["mystery","literary"],th:["nature","coming-of-age","secrets"],d:"A girl raised alone in a North Carolina marsh is accused of murder."},
+  {t:"The Seven Husbands of Evelyn Hugo",a:"Taylor Jenkins Reid",g:["historical","romance"],th:["Hollywood","love","secrets"],d:"A reclusive Hollywood icon chooses an unknown reporter to tell her life story."},
+  {t:"Red, White & Royal Blue",a:"Casey McQuiston",g:["romance","humor"],th:["politics","love","humor"],d:"The son of the U.S. president falls into a secret romance with a British prince."},
+  {t:"Verity",a:"Colleen Hoover",g:["thriller","romance"],th:["twist","secrets"],d:"A struggling writer finds an unfinished manuscript that reveals dark secrets."},
+  {t:"Tomorrow, and Tomorrow, and Tomorrow",a:"Gabrielle Zevin",g:["literary"],th:["friendship","competition"],d:"Two friends who met as kids design video games together over three decades."},
+  {t:"The Hobbit",a:"J.R.R. Tolkien",g:["fantasy","classic"],th:["adventure","dragons","mythology"],d:"Bilbo Baggins joins a company of dwarves on a quest to reclaim their treasure from a dragon."},
+  {t:"Sapiens",a:"Yuval Noah Harari",g:["nonfiction","historical"],th:["history","identity"],d:"A sweeping history of how humans came to dominate the planet."},
+  {t:"Atomic Habits",a:"James Clear",g:["self-help","nonfiction"],th:["habits"],d:"A practical guide to building good habits and breaking bad ones through small changes."},
+  {t:"Pachinko",a:"Min Jin Lee",g:["historical","literary"],th:["family","history","identity"],d:"Four generations of a Korean family face hardship and identity across Japan."},
+  {t:"The Testaments",a:"Margaret Atwood",g:["dystopia","literary"],th:["dystopia","rebellion","secrets"],d:"Years after the events of The Handmaid's Tale, two women uncover the truth about Gilead."},
+  {t:"A Man Called Ove",a:"Fredrik Backman",g:["humor","literary"],th:["grief","family","humor"],d:"A grumpy widower's routine is disrupted when a noisy new family moves in next door."},
+  {t:"Anxious People",a:"Fredrik Backman",g:["humor","mystery"],th:["humor","family","secrets"],d:"A bank robbery turns into a hostage situation, and the hostages slowly reveal their secrets."},
+  {t:"The Thursday Murder Club",a:"Richard Osman",g:["mystery","humor"],th:["friendship","humor"],d:"Four retirees in a retirement village investigate a decades-old murder."},
+  {t:"Fourth Wing",a:"Rebecca Yarros",g:["fantasy","romance"],th:["dragons","love","war"],d:"A young woman is forced into a deadly dragon-riding academy."},
+  {t:"The Lightning Thief",a:"Rick Riordan",g:["fantasy","YA"],th:["mythology","adventure","humor"],d:"A boy discovers he is the son of a Greek god and is blamed for stealing Zeus's lightning bolt."}
+];
+
+const KEY = "familyReadingList.v2";
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function norm(s) { return s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+
+let data = {};
+try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { data = {}; }
+MEMBERS.forEach(m => { if (!data[m]) data[m] = { likes: [], favs: [] }; });
+
+let current = MEMBERS[0];
+let pick = null;
+let sel = { g: new Set(), th: new Set() };
+let pageIdx = {};
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
+
+function renderTabs() {
+  const box = $("tabs");
+  box.innerHTML = "";
+  MEMBERS.forEach(m => {
+    const b = el("button", "tab" + (m === current ? " active" : ""), m);
+    b.onclick = () => { current = m; resetForm(); render(); };
+    box.appendChild(b);
+  });
+}
+
+function renderChips(id, options, set) {
+  const box = $(id);
+  box.innerHTML = "";
+  options.forEach(o => {
+    const b = el("button", "chip-btn" + (set.has(o) ? " on" : ""), o);
+    b.type = "button";
+    b.onclick = () => { set.has(o) ? set.delete(o) : set.add(o); renderChips(id, options, set); };
+    box.appendChild(b);
+  });
+}
+
+function resetForm() {
+  pick = null;
+  sel = { g: new Set(), th: new Set() };
+  $("bookQ").value = "";
+  $("pickInfo").textContent = "";
+  $("sugg").hidden = true;
+  renderChips("genreChips", GENRES, sel.g);
+  renderChips("themeChips", THEMES, sel.th);
+}
+
+function bookList(ul, books, onRemove, emptyText) {
+  ul.innerHTML = "";
+  if (!books.length) { ul.appendChild(el("li", "empty", emptyText)); return; }
+  books.forEach((b, i) => {
+    const li = el("li", "item");
+    const info = el("div");
+    info.appendChild(el("div", "bt", b.t));
+    info.appendChild(el("div", "meta", b.a || "Author unknown"));
+    if (b.d) info.appendChild(el("div", "desc", b.d));
+    info.appendChild(el("div", "meta", [...(b.g || []), ...(b.th || [])].join(" · ")));
+    const rm = el("button", "small", "Remove");
+    rm.onclick = () => { onRemove(i); };
+    li.append(info, rm);
+    ul.appendChild(li);
+  });
+}
+
+function renderLikes() {
+  $("likeTitle").textContent = "Tell me what " + current + " likes";
+  bookList($("likeList"), data[current].likes, i => { data[current].likes.splice(i, 1); save(); render(); }, "No books yet. Search for one above.");
+}
+
+function renderFavs() {
+  $("favTitle").textContent = current + "'s Favorites";
+  bookList($("favList"), data[current].favs, i => { data[current].favs.splice(i, 1); save(); render(); }, "Add favorites from the recommendations.");
+}
+
+function allSuggestions(q) {
+  const tokens = norm(q).split(" ").filter(Boolean);
+  if (!tokens.length) return [];
+  return CATALOG.filter(b => {
+    const hay = norm(b.t + " " + b.a);
+    return tokens.every(tok => hay.includes(tok));
+  }).slice(0, 6);
+}
+
+function showSuggestions() {
+  const q = $("bookQ").value;
+  const box = $("sugg");
+  const matches = allSuggestions(q);
+  box.innerHTML = "";
+  if (!matches.length) { box.hidden = true; return; }
+  matches.forEach(b => {
+    const row = el("div");
+    row.appendChild(el("div", null, b.t));
+    row.appendChild(el("div", "sa", b.a));
+    row.onmousedown = e => { e.preventDefault(); chooseBook(b); };
+    box.appendChild(row);
+  });
+  box.hidden = false;
+}
+
+function chooseBook(b) {
+  pick = b;
+  $("bookQ").value = b.t;
+  $("pickInfo").textContent = "Author: " + b.a;
+  sel = { g: new Set(b.g), th: new Set(b.th) };
+  renderChips("genreChips", GENRES, sel.g);
+  renderChips("themeChips", THEMES, sel.th);
+  $("sugg").hidden = true;
+}
+
+$("bookQ").addEventListener("input", () => {
+  if (pick && $("bookQ").value !== pick.t) { pick = null; $("pickInfo").textContent = ""; }
+  showSuggestions();
+});
+$("bookQ").addEventListener("focus", showSuggestions);
+$("bookQ").addEventListener("blur", () => { setTimeout(() => { $("sugg").hidden = true; }, 150); });
+
+$("addLike").addEventListener("click", () => {
+  const typed = $("bookQ").value.trim();
+  if (!typed) return;
+  let exact = pick;
+  if (!exact) {
+    exact = CATALOG.find(b => norm(b.t) === norm(typed));
+    if (exact) {
+      sel = { g: new Set([...sel.g, ...exact.g]), th: new Set([...sel.th, ...exact.th]) };
+    }
+  }
+  const book = {
+    t: exact ? exact.t : typed,
+    a: exact ? exact.a : "",
+    d: exact ? exact.d : "",
+    g: [...sel.g],
+    th: [...sel.th]
+  };
+  const list = data[current].likes;
+  if (!list.some(b => b.t.toLowerCase() === book.t.toLowerCase())) list.push(book);
+  save();
+  resetForm();
+  render();
+});
+
+function recommend() {
+  const p = data[current];
+  const taken = new Set([...p.likes, ...p.favs].map(b => b.t.toLowerCase()));
+  const profile = [...p.likes, ...p.favs];
+  const authors = new Set(profile.map(b => (b.a || "").toLowerCase()).filter(Boolean));
+  const genres = new Set(profile.flatMap(b => b.g.map(x => x.toLowerCase())));
+  const themes = new Set(profile.flatMap(b => b.th.map(x => x.toLowerCase())));
+
+  return CATALOG
+    .filter(b => !taken.has(b.t.toLowerCase()))
+    .map(b => {
+      let score = 0; const reasons = [];
+      if (authors.has(b.a.toLowerCase())) { score += 3; reasons.push("same author you like"); }
+      const gs = b.g.filter(x => genres.has(x.toLowerCase()));
+      if (gs.length) { score += 2 * gs.length; reasons.push("genre: " + gs.join(", ")); }
+      const ts = b.th.filter(x => themes.has(x.toLowerCase()));
+      if (ts.length) { score += ts.length; reasons.push("themes: " + ts.join(", ")); }
+      return { ...b, score, reasons };
+    })
+    .filter(b => b.score > 0)
+    .sort((x, y) => y.score - x.score);
+}
+
+function renderRecs() {
+  const box = $("recList");
+  box.innerHTML = "";
+  const p = data[current];
+  if (!p.likes.length && !p.favs.length) {
+    box.appendChild(el("li", "empty", "Add a few books above to get recommendations."));
+    return;
+  }
+  const all = recommend();
+  if (!all.length) {
+    box.appendChild(el("li", "empty", "No matches. Try adding more books or themes."));
+    return;
+  }
+  const pages = Math.ceil(all.length / 6);
+  const page = (pageIdx[current] || 0) % pages;
+  all.slice(page * 6, page * 6 + 6).forEach(b => {
+    const li = el("li", "item");
+    const info = el("div");
+    info.appendChild(el("div", "bt", b.t));
+    info.appendChild(el("div", "meta", b.a));
+    info.appendChild(el("div", "desc", b.d));
+    info.appendChild(el("div", "reason", b.reasons.join(" · ")));
+    const add = el("button", "small", "Add to favorites");
+    add.onclick = () => {
+      p.favs.push({ t: b.t, a: b.a, d: b.d, g: b.g, th: b.th });
+      save(); render();
+    };
+    li.append(info, add);
+    box.appendChild(li);
+  });
+}
+
+$("refresh").addEventListener("click", () => {
+  pageIdx[current] = (pageIdx[current] || 0) + 1;
+  renderRecs();
+});
+
+function render() {
+  renderTabs();
+  renderLikes();
+  renderFavs();
+  renderRecs();
+}
+
+resetForm();
+render();
+</script>
+</body>
+</html>
